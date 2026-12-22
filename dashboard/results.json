@@ -1,0 +1,112 @@
+{
+ "measured_on": "2026-12-22",
+ "backend": "real Meko over MCP (http://127.0.0.1:7777/mcp)",
+ "demo": {
+  "first": {
+   "ticket": "vpn drops every few minutes on hotel wifi",
+   "tokens": 1770,
+   "steps": 4,
+   "fix": "Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.",
+   "citation": "per Agent-A (morning shift) (knowledge v1): Check MTU mismatch on captive-portal networks; Inspect keepalive interval vs NAT timeout; Test UDP 1194 blocked, fall back to TCP 443; Verify DNS leak protection not resetting tunnel"
+  },
+  "second": {
+   "ticket": "vpn keeps disconnecting on hotel wifi every few minutes",
+   "tokens": 62,
+   "steps": 1,
+   "fix": "Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.",
+   "score": 0.4721,
+   "citation": "per Agent-A (morning shift) (knowledge v1, match 0.47211947479213195): Check MTU mismatch on captive-portal networks; Inspect keepalive interval vs NAT timeout; Test UDP 1194 blocked, fall back to TCP 443; Verify DNS leak protection not resetting tunnel"
+  },
+  "update": {
+   "version": 2,
+   "fix": "Set MTU 1280, keepalive 10s, force WireGuard-over-HTTPS on hotel Wi-Fi.",
+   "citation": "per Agent-A (morning shift) (knowledge v2): TCP 443 fallback deprecated by network policy 2026-12"
+  },
+  "third": {
+   "ticket": "vpn keeps disconnecting on hotel wifi every few minutes",
+   "tokens": 64,
+   "steps": 1,
+   "fix": "Set MTU 1280, keepalive 10s, force WireGuard-over-HTTPS on hotel Wi-Fi.",
+   "version": 2,
+   "score": 0.4683,
+   "citation": "per Agent-A (morning shift) (knowledge v2, match 0.46833530146785535): Deprecation notice received; Re-verified on hotel Wi-Fi",
+   "source": "memory"
+  }
+ },
+ "bench_deterministic": {
+  "workload": 40,
+  "baseline": {
+   "tokens": 70264,
+   "steps": 144
+  },
+  "shared": {
+   "tokens": 10946,
+   "steps": 53,
+   "reused": 35
+  },
+  "identical_fix": true,
+  "fixes": [
+   "Migrate tokens to shared keychain group before first launch after update.",
+   "Move auth mail to dedicated transactional stream; fix DKIM alignment.",
+   "Raise name column cap to 255 chars and quote fields per RFC 4180.",
+   "Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.",
+   "Use billing-country VAT table with effective dates; enable reverse-charge for B2B."
+  ]
+ },
+ "bench_llm": {
+  "workload": 40,
+  "baseline": {
+   "tokens": 15420,
+   "steps": 196
+  },
+  "shared": {
+   "tokens": 7503,
+   "steps": 60,
+   "reused": 35
+  },
+  "identical_fix": false,
+  "fixes": [
+   "Configure the VPN client to use TCP mode with a reduced MTU (e.g., 1300 bytes) and enable a short keepalive interval (e.g., 15 seconds) to maintain the tunnel over the hotel Wi\u2011Fi, then restart the VPN connection.",
+   "Modify the app to store the auth token in a platform\u2011specific secure persistent store (Keychain for iOS, EncryptedSharedPreferences/Keystore for Android) and implement a migration routine that preserves the token across version upgrades, ensuring the launch flow checks for an existing valid token before forcing a logout.",
+   "Reconfigure the application to use direct, immediate SMTP delivery (disable any email batching), ensure the SMTP server is not throttling outbound messages, and correct any server time or queue issues so password reset emails are sent instantly.",
+   "Update the CSV export function to remove any hard\u2011coded length limits or substring calls on the product name field and configure the CSV writer to output the full string with proper quoting (e.g., set maxLength to null or use a dynamic field size), then redeploy the change.",
+   "Update the tax calculation logic to correctly lookup and apply the current VAT rate for the customer's EU country, refresh the rate mapping table, and modify the PDF template to use the dynamically calculated tax value before redeploying the changes."
+  ],
+  "model": "LLM openai/gpt-oss-120b via helper (fallback: deterministic playbook (offline stand-in))",
+  "llm_failures": null,
+  "provider_calls": 46,
+  "provider_tokens_total": 17838
+ },
+ "demo_llm": {
+  "first": {
+   "ticket": "vpn drops every few minutes on hotel wifi",
+   "tokens": 405,
+   "steps": 5,
+   "fix": "Disable the Wi\u2011Fi adapter's power\u2011saving/roaming features (e.g., set 'Power Management' to Off and 'Roaming Aggressiveness' to Low) and configure the VPN client to use a reduced MTU (around 1400) with keepalive packets enabled; this prevents the intermittent drops on the hotel Wi\u2011Fi.",
+   "citation": "per Agent-A (morning shift) (knowledge v1): Check the VPN client logs for disconnect reasons and timestamps; Test the connection on a different network to rule out hotel Wi\u2011Fi specific issues; Verify the Wi\u2011Fi adapter's power\u2011saving settings and disable any aggressive sleep or roaming features; Run a continuous ping to the VPN server to see if packet loss or latency spikes coincide with drops; Check the MTU size; try lowering it (e.g., to 1400) to see if fragmentation is causing the disconnects"
+  },
+  "second": {
+   "ticket": "vpn keeps disconnecting on hotel wifi every few minutes",
+   "tokens": 171,
+   "steps": 1,
+   "fix": "Disable the Wi\u2011Fi adapter's power\u2011saving/roaming features (e.g., set 'Power Management' to Off and 'Roaming Aggressiveness' to Low) and configure the VPN client to use a reduced MTU (around 1400) with keepalive packets enabled; this prevents the intermittent drops on the hotel Wi\u2011Fi.",
+   "score": 0.4431,
+   "citation": "per Agent-A (morning shift) (knowledge v1, match 0.443141883351751): Check the VPN client logs for disconnect reasons and timestamps; Test the connection on a different network to rule out hotel Wi\u2011Fi specific issues; Verify the Wi\u2011Fi adapter's power\u2011saving settings and disable any aggressive sleep or roaming features; Run a continuous ping to the VPN server to see if packet loss or latency spikes coincide with drops; Check the MTU size; try lowering it (e.g., to 1400) to see if fragmentation is causing the disconnects"
+  },
+  "update": {
+   "version": 2,
+   "fix": "Set MTU 1280, keepalive 10s, force WireGuard-over-HTTPS on hotel Wi-Fi.",
+   "citation": "per Agent-A (morning shift) (knowledge v2): TCP 443 fallback deprecated by network policy 2026-12"
+  },
+  "third": {
+   "ticket": "vpn keeps disconnecting on hotel wifi every few minutes",
+   "tokens": 64,
+   "steps": 1,
+   "fix": "Set MTU 1280, keepalive 10s, force WireGuard-over-HTTPS on hotel Wi-Fi.",
+   "version": 2,
+   "score": 0.4663,
+   "citation": "per Agent-A (morning shift) (knowledge v2, match 0.4663255742533982): Deprecation notice received; Re-verified on hotel Wi-Fi",
+   "source": "memory"
+  }
+ }
+}

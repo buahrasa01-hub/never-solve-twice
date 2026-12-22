@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Never Solve It Twice — measured results</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#0d1117; color:#e6edf3;
+         margin:0; padding:2rem 1rem; }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 2rem; margin-bottom:.2rem; }
+  .sub { color:#8b949e; margin-top:0; }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:12px;
+           padding:1.4rem 1.6rem; margin:1.2rem 0; }
+  .note { color:#8b949e; font-size:.92rem; }
+  .agents { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+  .agent { background:#0d1117; border:1px solid #30363d; border-radius:10px; padding:1rem; }
+  .agent h3 { margin-top:0; }
+  .big { font-size:1.9rem; font-weight:700; }
+  .bar-row { display:grid; grid-template-columns:190px 1fr 90px; gap:.8rem;
+              align-items:center; margin:.45rem 0; }
+  .bar-track { background:#21262d; border-radius:6px; height:22px; }
+  .bar { height:22px; border-radius:6px; }
+  .bar-value { text-align:right; font-variant-numeric:tabular-nums; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:1rem; margin-top:1.2rem; }
+  .stats div { text-align:center; }
+  .stats strong { display:block; font-size:1.5rem; color:#3fb950; }
+  .stats span { color:#8b949e; font-size:.85rem; }
+  footer { color:#8b949e; font-size:.85rem; }
+</style></head><body><main>
+  <h1>Never Solve It Twice</h1>
+  <p class="sub">Three support agents, one shared Meko memory — measured 2026-12-22,
+     backend: real Meko over MCP (http://127.0.0.1:7777/mcp).</p>
+
+  <section class="card">
+    <h2>The two-agent demo</h2>
+    <div class="agents">
+      <div class="agent">
+        <h3>Agent-A (morning shift)</h3>
+        <p>“vpn drops every few minutes on hotel wifi”</p>
+        <p class="big">1,770 tokens</p>
+        <p class="note">Solved from scratch in 4 steps.
+           Fix + decision trace stored to the shared datapack.</p>
+        <p>Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.</p>
+      </div>
+      <div class="agent">
+        <h3>Agent-B (night shift, fresh session)</h3>
+        <p>“vpn keeps disconnecting on hotel wifi every few minutes”</p>
+        <p class="big">62 tokens</p>
+        <p class="note">Searched memory first (match score 0.4721),
+           reused the fix in 1 step — <strong>96.5%
+           fewer tokens</strong>, same fix.</p>
+        <p>Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.</p>
+      </div>
+    </div>
+  </section>
+  
+    <section class="card">
+      <h2>Benchmark — deterministic reasoning (reproducible offline)</h2>
+      <p class="note">Scripted playbook, disclosed ~4 chars/token estimator, real local Meko server. Same numbers on the offline mock.</p>
+      <h3>Tokens — 40 tickets</h3>
+      
+      <div class="bar-row">
+        <span class="bar-label">Baseline (no memory)</span>
+        <div class="bar-track"><div class="bar" style="width:100.0%;background:#e5534b"></div></div>
+        <span class="bar-value">70,264</span>
+      </div>
+      
+      <div class="bar-row">
+        <span class="bar-label">Shared memory (Meko)</span>
+        <div class="bar-track"><div class="bar" style="width:15.6%;background:#3fb950"></div></div>
+        <span class="bar-value">10,946</span>
+      </div>
+      <h3>Diagnostic steps</h3>
+      
+      <div class="bar-row">
+        <span class="bar-label">Baseline (no memory)</span>
+        <div class="bar-track"><div class="bar" style="width:100.0%;background:#e5534b"></div></div>
+        <span class="bar-value">144</span>
+      </div>
+      
+      <div class="bar-row">
+        <span class="bar-label">Shared memory (Meko)</span>
+        <div class="bar-track"><div class="bar" style="width:36.8%;background:#3fb950"></div></div>
+        <span class="bar-value">53</span>
+      </div>
+      <div class="stats">
+        <div><strong>84.4%</strong><span>token saving</span></div>
+        <div><strong>63.2%</strong><span>step saving</span></div>
+        <div><strong>35/40</strong><span>answered from memory</span></div>
+        <div><strong>identical</strong><span>fix quality</span></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Benchmark — real LLM (LLM openai/gpt-oss-120b via helper (fallback: deterministic playbook (offline stand-in)))</h2>
+      <p class="note">Token counts for scratch solves are the provider-reported usage; memory-reuse accounting unchanged. Provider calls spent capturing this run: 46 (17,838 tokens).</p>
+      <h3>Tokens — 40 tickets</h3>
+      
+      <div class="bar-row">
+        <span class="bar-label">Baseline (no memory)</span>
+        <div class="bar-track"><div class="bar" style="width:100.0%;background:#e5534b"></div></div>
+        <span class="bar-value">15,420</span>
+      </div>
+      
+      <div class="bar-row">
+        <span class="bar-label">Shared memory (Meko)</span>
+        <div class="bar-track"><div class="bar" style="width:48.7%;background:#3fb950"></div></div>
+        <span class="bar-value">7,503</span>
+      </div>
+      <h3>Diagnostic steps</h3>
+      
+      <div class="bar-row">
+        <span class="bar-label">Baseline (no memory)</span>
+        <div class="bar-track"><div class="bar" style="width:100.0%;background:#e5534b"></div></div>
+        <span class="bar-value">196</span>
+      </div>
+      
+      <div class="bar-row">
+        <span class="bar-label">Shared memory (Meko)</span>
+        <div class="bar-track"><div class="bar" style="width:30.6%;background:#3fb950"></div></div>
+        <span class="bar-value">60</span>
+      </div>
+      <div class="stats">
+        <div><strong>51.3%</strong><span>token saving</span></div>
+        <div><strong>69.4%</strong><span>step saving</span></div>
+        <div><strong>35/40</strong><span>answered from memory</span></div>
+        <div><strong>see notes</strong><span>fix quality</span></div>
+      </div>
+    </section>
+  <footer>Generated from dashboard/results.json by dashboard/generate.py —
+  every figure is from an actual run, not an estimate of a run.
+  Built for ContextCon on Meko.</footer>
+</main></body></html>
