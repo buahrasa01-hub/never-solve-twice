@@ -13,6 +13,8 @@ wording — **searches memory before solving** and reuses the fix.
 
 Built for **ContextCon** (Yugabyte / Meko), theme 02 — Agentic support.
 
+![Measured results dashboard](dashboard/dashboard.png)
+
 ## The demo in 10 seconds
 
 ```
@@ -48,12 +50,55 @@ offline mock, which produced the same numbers.
   fix on every ticket.
 - Single repeat ticket: **1,770 → 62 tokens (−96.5%)**, 4 steps → 1.
 
-Honesty note: token figures use a disclosed, deterministic estimator
-(~4 chars/token, in `src/memory.py`), not vendor numbers, and the
-default reasoning backend is a scripted playbook so the benchmark
-reproduces offline at zero API cost. A real-LLM backend ships in the
-repo (below) with identical accounting; re-measuring against a live
-model is the next milestone.
+Honesty note: the table above uses a disclosed, deterministic
+estimator (~4 chars/token, in `src/memory.py`) and a scripted playbook
+so anyone can reproduce it offline at zero API cost. The same
+benchmark re-measured with a **real LLM** (Groq `openai/gpt-oss-120b`,
+provider-reported usage) is in the next section — the saving holds
+with a live model doing the reasoning.
+
+### Same benchmark, real LLM reasoning
+
+Re-measured 2026-12-22 with **Groq `openai/gpt-oss-120b`** doing the
+diagnosis (provider-reported token usage; same 40 tickets, same real
+local Meko datapack, fresh per run):
+
+| | Tokens | Diagnostic steps |
+|---|---:|---:|
+| Baseline (no memory) | 15,420 | 196 |
+| Shared memory (Meko) | 7,503 | 60 |
+| **Saving** | **51.3%** | **69.4%** |
+
+35/40 tickets answered from memory; only 5 root problems ever paid
+full LLM price in the shared arm. Fix wording varies between arms
+(a live model rephrases; the deterministic arm above is the
+identical-fix control), and every stored fix was a sensible,
+actionable resolution. Note the LLM baseline prompt carries no
+stuffed manual, so this is the conservative comparison — memory
+still halves the bill. Capturing this run spent 46 provider calls /
+17,838 tokens on a free tier.
+
+## Three agents, living memory, cited traces
+
+The demo is a shift rotation, not a pair trick:
+
+1. **Agent-A** (morning shift) solves the hotel-Wi-Fi VPN ticket from
+   scratch and stores the fix **with its diagnostic steps** as a
+   decision trace in the datapack.
+2. **Agent-B** (night shift, fresh session) gets the paraphrase,
+   searches memory first, reuses the fix, and **cites the trace**:
+   *"per Agent-A (knowledge v1, match 0.47): Check MTU mismatch…;
+   Inspect keepalive interval…"* — the answer carries its receipts.
+3. Policy changes: the TCP-443 fallback is deprecated, so the fix is
+   **superseded as knowledge v2** (old versions stay in the datapack
+   for audit; retrieval prefers the highest version).
+4. **Agent-C** (new hire, **read-only** — it cannot solve or write)
+   answers the same paraphrase from shared memory alone, with the
+   **v2 fix** and its citation. Knowledge transferred to an agent that
+   never did the work, and stayed current after the world changed.
+
+That is the difference between a cache and a memory: versioned,
+traceable, and shared across sessions, shifts, and agent generations.
 
 ## How it works
 
@@ -137,11 +182,25 @@ server-side `limit` applies before client-side trace filtering, so the
 client over-fetches and filters decision traces itself (without this,
 reuse drops from 35/40 to 13/40).
 
-## Real-LLM reasoning (free, local)
+## Real-LLM reasoning (free)
 
-Reasoning is pluggable (`src/reasoning.py`). Point it at any
-OpenAI-compatible endpoint — including a fully local, free model via
-[Ollama](https://ollama.com):
+Reasoning is pluggable (`src/reasoning.py`); accounting is identical
+for every backend, and token counts come from the provider's reported
+usage when present. Three free routes:
+
+**Groq (what the live numbers below ran on)** — a free Groq API key
+plus any OpenAI-compatible client works; if your key lives in a
+vault/helper that must not enter the repo, point `LLM_HELPER` at a
+command that prints an OpenAI-shaped completion:
+
+```sh
+LLM_HELPER=/path/to/groq_chat.py LLM_MODEL=openai/gpt-oss-120b \
+    python3 src/demo.py --llm
+LLM_HELPER=/path/to/groq_chat.py LLM_MODEL=openai/gpt-oss-120b \
+    python3 src/demo.py --bench --llm
+```
+
+**Ollama (fully local)**:
 
 ```sh
 ollama pull qwen2.5:3b && ollama serve
@@ -149,11 +208,31 @@ LLM_BASE_URL=http://127.0.0.1:11434/v1 LLM_MODEL=qwen2.5:3b \
     python3 src/demo.py --llm
 ```
 
-Hosted providers work the same way with your own `LLM_API_KEY`. Token
-accounting uses the provider's reported usage when present. If the
-endpoint is unreachable or returns unparseable output, the agent falls
-back to the deterministic playbook and labels the result — a demo never
-dies on stage.
+**Any hosted OpenAI-compatible provider** with your own `LLM_API_KEY`
+works the same way. If the endpoint is unreachable or returns
+unparseable output, the agent falls back to the deterministic
+playbook and labels the result — a demo never dies on stage.
+`LLM_PACE_SECONDS` spreads calls for free-tier rate limits.
+
+## Dashboard
+
+`dashboard/index.html` is a dependency-free visual summary (demo,
+both benchmarks, savings) generated from measured run data:
+
+```sh
+python3 dashboard/capture_results.py [--llm]   # writes results.json
+python3 dashboard/generate.py                  # writes index.html
+```
+
+## Judging criteria → evidence
+
+| Criterion | Evidence in this repo |
+|---|---|
+| Use of Meko (30%) | Real Meko datapack over MCP (`datapack_create/list`, `context_search`, `memory_add`); search-before-solve, versioned fixes, decision traces; verified live against the open-source server; cloud swaps in by env only |
+| Impact (25%) | 84.4% token / 63.2% step saving measured on 40 tickets; repeat ticket −96.5%; new read-only agent productive on day one |
+| Technical execution (20%) | 7 tests; wire-shape normalization, trace filtering, version-aware retrieval; pluggable reasoning (playbook / Groq / Ollama) with identical accounting; MCP server included |
+| Innovation (15%) | Memory as living, cited, versioned knowledge — superseded fixes, trace-quoting answers, read-only knowledge transfer across agent generations |
+| Presentation (10%) | 4:30 video script, visual dashboard from real run data, one-command offline reproduction |
 
 ## Repository layout
 
@@ -163,7 +242,8 @@ src/memory.py      Meko-shaped memory layer: offline mock + real Meko (MCP)
 src/reasoning.py   deterministic playbook | real LLM (OpenAI-compatible)
 src/demo.py        narrated demo + benchmark (--bench, --llm)
 src/mcp_server.py  stdio MCP server exposing the same tool names
-tests/             6 tests: reuse, isolation, wire shapes, LLM + fallback
+tests/             7 tests: reuse, isolation, wire shapes, LLM, living memory
+dashboard/         visual results page generated from measured run data
 docs/              expected demo/benchmark output
 VIDEO-SCRIPT.md    <5-minute demo video script + recording checklist
 ```
