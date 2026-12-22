@@ -98,6 +98,26 @@ def test_llm_failure_falls_back_to_playbook():
     assert "MTU 1280" in sol.fix and "LLM failed" in sol.backend
 
 
+def test_three_agents_trace_citation_and_living_memory():
+    from agents import PARAPHRASES, SupportAgent
+    from memory import LocalMekoMock
+    mem = LocalMekoMock()
+    a = SupportAgent("Agent-A", mem, datapack="dp")
+    b = SupportAgent("Agent-B", mem, datapack="dp")
+    c = SupportAgent("Agent-C", mem, datapack="dp", read_only=True)
+    t = "vpn drops every few minutes on hotel wifi"
+    a.handle(t)
+    r2 = b.handle(PARAPHRASES[t])
+    assert r2.source == "memory" and r2.version == 1
+    assert "Agent-A" in r2.citation and "MTU" in r2.citation  # trace quoted
+    a.update_fix(t, "WireGuard-over-HTTPS, MTU 1280.", "TCP fallback deprecated")
+    r4 = c.handle(PARAPHRASES[t])  # read-only fresh agent, newest knowledge
+    assert r4.source == "memory" and r4.version == 2
+    assert "WireGuard" in r4.fix and "v2" in r4.citation
+    miss = c.handle("quantum flux capacitor recalibration schedule")
+    assert miss.source == "memory_miss" and miss.fix == ""
+
+
 if __name__ == "__main__":
     test_second_agent_reuses_first_agents_fix()
     test_baseline_never_reuses()
@@ -105,4 +125,5 @@ if __name__ == "__main__":
     test_remote_meko_normalizes_official_wire_shapes()
     test_llm_reasoning_parses_and_accounts_usage()
     test_llm_failure_falls_back_to_playbook()
-    print("6 tests passed (incl. RemoteMeko wire shapes + LLM reasoning)")
+    test_three_agents_trace_citation_and_living_memory()
+    print("7 tests passed (incl. RemoteMeko wire shapes + LLM reasoning)")
