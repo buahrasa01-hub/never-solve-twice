@@ -1,0 +1,32 @@
+$ python3 src/demo.py
+================================================================
+NEVER SOLVE IT TWICE — two agents, one shared memory
+Backend: local Meko-shaped mock
+Reasoning: deterministic playbook (offline stand-in)
+Datapack: support-shared (support-shared)
+================================================================
+
+[Customer 1] vpn drops every few minutes on hotel wifi
+  Agent-A (morning shift): solved from scratch in 4 steps, 1770 tokens. Fix stored to shared datapack.
+  Fix: Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.
+
+[Customer 2, hours later] vpn keeps disconnecting on hotel wifi every few minutes
+  Agent-B (night shift, fresh session): searched shared memory first (match score 0.5401), reused fix in 1 step, 62 tokens.
+  Fix: Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.
+
+  -> Same fix, 96.5% fewer tokens, no re-diagnosis.
+
+Decision traces in the datapack:
+  [Agent-A (morning shift)] solved_and_stored: vpn drops every few minutes on hotel wifi
+  [Agent-B (night shift, fresh session)] reused_memory: vpn keeps disconnecting on hotel wifi every few minutes -> score 0.5401
+
+$ python3 src/demo.py --bench
+Backend: local Meko-shaped mock  datapack: support-shared
+Reasoning: deterministic playbook (offline stand-in)
+Workload: 40 tickets (5 root problems, paraphrased repeats, 4 rounds)
+                          tokens   steps
+Baseline (no memory)      70,264     144
+Shared memory             10,946      53
+Token saving: 84.4%   Step saving: 63.2%
+Tickets answered from memory: 35/40
+Answer quality: identical fix on every ticket = True
