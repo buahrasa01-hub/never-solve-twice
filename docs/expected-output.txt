@@ -1,6 +1,6 @@
 $ python3 src/demo.py
 ================================================================
-NEVER SOLVE IT TWICE — two agents, one shared memory
+NEVER SOLVE IT TWICE — three agents, one shared memory
 Backend: local Meko-shaped mock
 Reasoning: deterministic playbook (offline stand-in)
 Datapack: support-shared (support-shared)
@@ -13,12 +13,25 @@ Datapack: support-shared (support-shared)
 [Customer 2, hours later] vpn keeps disconnecting on hotel wifi every few minutes
   Agent-B (night shift, fresh session): searched shared memory first (match score 0.5401), reused fix in 1 step, 62 tokens.
   Fix: Set MTU 1280, keepalive 10s, force TCP 443 fallback on hotel Wi-Fi.
+  Trace cited: per Agent-A (morning shift) (knowledge v1, match 0.5401): Check MTU mismatch on captive-portal networks; Inspect keepalive interval vs NAT timeout; Test UDP 1194 blocked, fall back to TCP 443; Verify DNS leak protection not resetting tunnel
 
   -> Same fix, 96.5% fewer tokens, no re-diagnosis.
 
+[Policy change] TCP 443 fallback deprecated; fix updated to v2.
+  Agent-A (morning shift): stored knowledge v2 (per Agent-A (morning shift) (knowledge v2): TCP 443 fallback deprecated by network policy 2026-12)
+
+[Customer 3, next day] vpn keeps disconnecting on hotel wifi every few minutes
+  Agent-C (new hire, read-only memory): read-only, never solved anything, answered from shared memory v2 in 1 step, 64 tokens.
+  Fix: Set MTU 1280, keepalive 10s, force WireGuard-over-HTTPS on hotel Wi-Fi.
+  Trace cited: per Agent-A (morning shift) (knowledge v2, match 0.5401): Deprecation notice received; Re-verified on hotel Wi-Fi
+
+  -> Knowledge transfer + living memory: the newest agent answers with the newest fix.
+
 Decision traces in the datapack:
   [Agent-A (morning shift)] solved_and_stored: vpn drops every few minutes on hotel wifi
-  [Agent-B (night shift, fresh session)] reused_memory: vpn keeps disconnecting on hotel wifi every few minutes -> score 0.5401
+  [Agent-B (night shift, fresh session)] reused_memory: vpn keeps disconnecting on hotel wifi every few minutes -> v1 score 0.5401
+  [Agent-A (morning shift)] knowledge_updated: vpn drops every few minutes on hotel wifi -> v2: TCP 443 fallback deprecated by network policy 2026-12
+  [Agent-C (new hire, read-only memory)] reused_memory: vpn keeps disconnecting on hotel wifi every few minutes -> v2 score 0.5401
 
 $ python3 src/demo.py --bench
 Backend: local Meko-shaped mock  datapack: support-shared
