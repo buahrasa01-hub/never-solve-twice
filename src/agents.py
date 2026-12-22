@@ -16,7 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from memory import estimate_tokens
-from reasoning import DeterministicReasoning, FallbackReasoning, LLMReasoning
+from reasoning import (DeterministicReasoning, FallbackReasoning,
+                       HelperLLMReasoning, LLMReasoning)
 
 # Dummy support knowledge: problem signature -> diagnostic steps + fix.
 # In production this reasoning is the LLM's; here it is scripted so the
@@ -82,6 +83,9 @@ class Result:
     tokens_in: int
     tokens_out: int
     memory_score: float = 0.0
+    citation: str = ""       # decision trace quoted on memory reuse
+    version: int = 1         # knowledge version of the fix
+    solved_by: str = ""
 
     @property
     def tokens(self) -> int:
@@ -93,7 +97,7 @@ def default_reasoning(use_llm: bool = False):
     deterministic = DeterministicReasoning(PLAYBOOK, CONTEXT_STUFFING,
                                            _match_signature)
     if use_llm:
-        llm = LLMReasoning.from_env()
+        llm = HelperLLMReasoning.from_env() or LLMReasoning.from_env()
         if llm is not None:
             return FallbackReasoning(llm, deterministic)
     return deterministic
@@ -105,6 +109,7 @@ class SupportAgent:
     memory: object | None          # None = baseline arm (no shared memory)
     datapack: str = "support-shared"
     reasoning: object = None       # None = deterministic playbook
+    read_only: bool = False        # fresh-session agent: memory or nothing
     log: list = field(default_factory=list)
 
     def __post_init__(self):
@@ -113,21 +118,74 @@ class SupportAgent:
 
     def handle(self, ticket: str) -> Result:
         if self.memory is not None:
-            hits = self.memory.context_search(self.datapack, ticket, limit=1)
-            if hits and hits[0]["score"] >= 0.35:
-                hit = hits[0]
-                fix = hit["metadata"].get("fix", hit["content"])
+            hit = self._best_hit(ticket)
+            if hit is not None:
+                meta = hit["metadata"]
+                fix = meta.get("fix", hit["content"])
+                steps = meta.get("steps") or []
+                if isinstance(steps, str):
+                    steps = [steps]
+                citation = (
+                    f"per {meta.get('solved_by', 'unknown agent')} "
+                    f"(knowledge v{meta.get('version', 1)}, match "
+                    f"{hit['score']}): " + "; ".join(map(str, steps)))
                 result = Result(
                     ticket=ticket, agent=self.name, source="memory", fix=fix,
                     steps=1,
                     tokens_in=estimate_tokens(ticket) + estimate_tokens(hit["content"]),
                     tokens_out=estimate_tokens(fix),
-                    memory_score=hit["score"],
+                    memory_score=hit["score"], citation=citation,
+                    version=int(meta.get("version", 1)),
+                    solved_by=meta.get("solved_by", ""),
                 )
-                self._trace("reused_memory", f"{ticket} -> score {hit['score']}")
+                self._trace("reused_memory",
+                            f"{ticket} -> v{result.version} score {hit['score']}")
+                self.log.append(result)
+                return result
+            if self.read_only:
+                result = Result(ticket=ticket, agent=self.name,
+                                source="memory_miss", fix="", steps=1,
+                                tokens_in=estimate_tokens(ticket), tokens_out=0)
                 self.log.append(result)
                 return result
         return self._solve_from_scratch(ticket)
+
+    def _best_hit(self, ticket: str):
+        """Highest knowledge version among confident hits (living memory:
+        a superseded fix must never win over its replacement)."""
+        hits = [h for h in self.memory.context_search(
+                    self.datapack, ticket, limit=10)
+                if h["score"] >= 0.35]
+        if not hits:
+            return None
+        return max(hits, key=lambda h: (int(h["metadata"].get("version", 1)),
+                                        h["score"]))
+
+    def update_fix(self, ticket: str, new_fix: str, reason: str,
+                   steps: list | None = None) -> Result:
+        """Supersede a stored fix: knowledge evolves, agents follow."""
+        current = self._best_hit(ticket) if self.memory else None
+        version = int(current["metadata"].get("version", 1)) + 1 if current else 1
+        signature = _match_signature(ticket)
+        steps = steps or [f"Knowledge updated: {reason}"]
+        if self.memory is not None:
+            self.memory.add_memory(
+                self.datapack,
+                content=f"Problem: {signature}. Fix: {new_fix}",
+                kind="solution",
+                metadata={"fix": new_fix, "solved_by": self.name,
+                          "steps": steps, "version": version,
+                          "signature": signature, "update_reason": reason})
+            self._trace("knowledge_updated",
+                        f"{signature} -> v{version}: {reason}")
+        result = Result(ticket=ticket, agent=self.name, source="update",
+                        fix=new_fix, steps=len(steps),
+                        tokens_in=estimate_tokens(ticket),
+                        tokens_out=estimate_tokens(new_fix),
+                        version=version, solved_by=self.name,
+                        citation=f"per {self.name} (knowledge v{version}): {reason}")
+        self.log.append(result)
+        return result
 
     def _solve_from_scratch(self, ticket: str) -> Result:
         signature = _match_signature(ticket)
@@ -138,13 +196,16 @@ class SupportAgent:
             steps=len(steps),
             tokens_in=sol.tokens_in,
             tokens_out=sol.tokens_out,
+            version=1, solved_by=self.name,
+            citation=f"per {self.name} (knowledge v1): " + "; ".join(steps),
         )
         if self.memory is not None:
             self.memory.add_memory(
                 self.datapack,
                 content=f"Problem: {signature}. Fix: {fix}",
                 kind="solution",
-                metadata={"fix": fix, "solved_by": self.name, "steps": len(steps)},
+                metadata={"fix": fix, "solved_by": self.name, "steps": steps,
+                          "version": 1, "signature": signature},
             )
             self._trace("solved_and_stored", signature)
         self.log.append(result)

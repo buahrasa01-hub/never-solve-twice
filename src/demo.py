@@ -41,7 +41,7 @@ def demo(use_llm: bool = False) -> None:
     datapack = mem.resolve_datapack(
         name, "ContextCon hackathon shared memory demo")
     print("=" * 64)
-    print("NEVER SOLVE IT TWICE — two agents, one shared memory")
+    print("NEVER SOLVE IT TWICE — three agents, one shared memory")
     reasoning = default_reasoning(use_llm)
     print(f"Backend: {backend_label(mem)}")
     print(f"Reasoning: {reasoning.name}")
@@ -50,6 +50,7 @@ def demo(use_llm: bool = False) -> None:
 
     a = SupportAgent("Agent-A (morning shift)", mem, datapack=datapack, reasoning=reasoning)
     b = SupportAgent("Agent-B (night shift, fresh session)", mem, datapack=datapack, reasoning=reasoning)
+    c = SupportAgent("Agent-C (new hire, read-only memory)", mem, datapack=datapack, reasoning=reasoning, read_only=True)
 
     ticket1 = "vpn drops every few minutes on hotel wifi"
     print(f"\n[Customer 1] {ticket1}")
@@ -66,7 +67,25 @@ def demo(use_llm: bool = False) -> None:
           f"{r2.tokens} tokens.")
     print(f"  Fix: {r2.fix}")
     saved = 100 * (1 - r2.tokens / r1.tokens)
+    print(f"  Trace cited: {r2.citation}")
     print(f"\n  -> Same fix, {saved:.1f}% fewer tokens, no re-diagnosis.")
+
+    print("\n[Policy change] TCP 443 fallback deprecated; fix updated to v2.")
+    r3 = a.update_fix(
+        ticket1,
+        "Set MTU 1280, keepalive 10s, force WireGuard-over-HTTPS on hotel Wi-Fi.",
+        "TCP 443 fallback deprecated by network policy 2026-12",
+        steps=["Deprecation notice received", "Re-verified on hotel Wi-Fi"])
+    print(f"  {r3.agent}: stored knowledge v{r3.version} ({r3.citation})")
+
+    print(f"\n[Customer 3, next day] {ticket2}")
+    r4 = c.handle(ticket2)
+    print(f"  {r4.agent}: read-only, never solved anything, answered from "
+          f"shared memory v{r4.version} in {r4.steps} step, {r4.tokens} tokens.")
+    print(f"  Fix: {r4.fix}")
+    print(f"  Trace cited: {r4.citation}")
+    print("\n  -> Knowledge transfer + living memory: the newest agent "
+          "answers with the newest fix.")
 
     if hasattr(mem, "traces"):
         print("\nDecision traces in the datapack:")

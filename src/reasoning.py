@@ -23,6 +23,9 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -122,6 +125,46 @@ class LLMReasoning:
             tokens_out=usage.get("completion_tokens")
             or estimate_tokens(text),
             backend=self.name)
+
+
+class HelperLLMReasoning(LLMReasoning):
+    """Real LLM via a local helper CLI that owns the credential.
+
+    For providers whose key must never enter this repo or its env (e.g. a
+    Groq key held in a secure vault), point LLM_HELPER at a command that
+    accepts `chat --model M --system S --user U --temperature 0` and
+    prints an OpenAI-shaped chat-completion JSON (with usage) on stdout.
+    """
+
+    def __init__(self, helper: str, model: str, transport=None):
+        super().__init__(f"helper:{helper}", model, transport=transport)
+        self.helper = helper
+        self.name = f"LLM {model} via helper"
+
+    @classmethod
+    def from_env(cls) -> "HelperLLMReasoning | None":
+        helper, model = os.environ.get("LLM_HELPER"), os.environ.get("LLM_MODEL")
+        return cls(helper, model) if helper and model else None
+
+    def _post(self, payload: dict) -> dict:
+        if self._transport is not None:
+            return self._transport(payload)
+        msgs = {m["role"]: m["content"] for m in payload["messages"]}
+        pace = float(os.environ.get("LLM_PACE_SECONDS", "0"))
+        if pace:
+            time.sleep(pace)  # free-tier rate limits: spread the calls
+        cmd = [sys.executable, self.helper, "chat", "--model", self.model,
+               "--system", msgs.get("system", ""), "--user", msgs.get("user", ""),
+               "--temperature", "0"]
+        for attempt in (1, 2):
+            out = subprocess.run(cmd, capture_output=True, text=True,
+                                 timeout=self.timeout)
+            if out.returncode == 0:
+                return json.loads(out.stdout)
+            if attempt == 1:
+                time.sleep(30)  # likely a per-minute limit; one retry
+        raise RuntimeError(
+            f"helper failed rc={out.returncode}: {out.stderr.strip()[:200]}")
 
 
 class FallbackReasoning:
